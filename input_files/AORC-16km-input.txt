@@ -1,0 +1,95 @@
+# ==============================================================
+# AORC-16km Pipeline Configuration
+# ==============================================================
+# This file is included by all submit files via HTCondor's include
+# macro. It defines dataset-specific paths, variable names, and
+# resource requests for every pipeline stage.
+#
+# ARCHITECTURE NOTE:
+#   Pipeline-wide settings (code locations, env) are at the top.
+#   Per-stage settings (resources, executables) are grouped below.
+#   The DAG VARS line can override any variable per-job.
+#
+# To bump to a new code version, copy the whole Codes_YYYYMMDD/
+# folder to a new date, edit as needed, then update CODELOC below
+# to point at the new folder. Pre/post shell scripts and setupDAG
+# self-locate, so nothing else needs patching.
+#
+# >>> SITE CONFIGURATION - edit these for a new environment <<<
+#   PRECIPPATH       root of the gridded precipitation dataset
+#   CODELOC          absolute path to this code folder
+#   SHAPEFILEDIR     root holding {HUC}/WS.shp watershed shapefiles
+#   ENVLINK          packed conda env tarball shipped to workers
+#   REFERENCEPRECIP  any single precip file (grid reference)
+# PrePP2WAP.sh also carries DATASET_DIR (the precip root); see the
+# "Before you run" table in README.md.
+# ==============================================================
+
+# --- Dataset-specific paths and metadata ---
+PRECIPPATH = /home/bfitzgerald4/Datasets/AORC-16km-processed/
+PRECIPPREFFIX = AORC.
+PRECIPSUFFIX = .precip.nc
+PRECKEY = AORC
+RESKEY = 16km
+PRECIPVAR = precrate
+LONNAME = longitude
+LATNAME = latitude
+TSPERDAY = 24
+TSUNITS = hr
+
+# --- Shared paths (flip CODELOC to switch code versions) ---
+CODELOC = /home/bfitzgerald4/SLAM/Codes/Codes_061026/
+subCODELOC = $(CODELOC)sub_python/
+FUNCMODULE = $(CODELOC)sub_python/slam_functions.py
+SHAPEFILEDIR = /home/bfitzgerald4/SLAM/shapefiles/
+# Combined annual maxima filename pattern (used in LMCInput.txt transfer lines)
+AMFILE = $(AMKEY)Maxima.$(PRECKEY).$(RESKEY).$(HUC).$(DUR)$(TSUNITS).nc4
+
+# --- Environment ---
+ENVNAME = SLAM_env
+ENVLINK = /home/bfitzgerald4/SLAM/Codes/SLAM_env.tar.gz
+
+# ==============================================================
+# Stage 1: PP2WAP (Precip -> Watershed-Aligned Precip)
+# ==============================================================
+PP2WAPEX = $(CODELOC)sub_wrappers/1.PP2WAP.sh
+PP2WAPCODE = 1.PP2WAP.py
+PP2WAPCPUs = 1
+PP2WAPMemory = 20000
+PP2WAPDisk = 20
+PP2WAPRetries = 5
+
+# ==============================================================
+# Stage 2: AMC (Annual Maxima Calculation)
+# ==============================================================
+AMCEX = $(CODELOC)sub_wrappers/2.AMC.sh
+AMCCODE = 2.AMC.py
+AMCCPUs = 1
+AMCMemory = 25000
+AMCDisk = 20
+AMCRetries = 5
+
+# ==============================================================
+# Stage 3: LMC (L-Moment Calculation)
+# ==============================================================
+LMCEX = $(CODELOC)sub_wrappers/3.LMC.sh
+LMCCODE = 3.LMC.py
+LMCCPUs = 1
+LMCMemory = 40000
+LMCDisk = 50
+LMCRetries = 5
+
+# ==============================================================
+# Stage 4: CLMPV (Composite L-Moment P-Values + Domain Drawing)
+# ==============================================================
+CLMPVEX = $(CODELOC)sub_wrappers/4.CLMPV.sh
+CLMPVCODE = 4.CLMPV.py
+CLMPVCPUs = 1
+CLMPVMemory = 30000
+CLMPVDisk = 20
+CLMPVRetries = 3
+
+# ==============================================================
+# Reference precipitation file (used for domain drawing and REFERENCEPRECIP macro)
+# ==============================================================
+REFERENCEPRECIP = /home/bfitzgerald4/Datasets/AORC-16km-processed/1979/AORC.19790201.precip.nc

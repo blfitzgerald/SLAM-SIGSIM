@@ -1,0 +1,43 @@
+include : $(RunFile)
+universe = vanilla
+WantFlocking = true
+WantGlideIn = true
+
+jobbatchname=CLMPV.$(MODE).$(PRECIP).$(RES).$(HUC).$(DUR)hr.annual.$(comp).$(Cluster)
+
+initialdir=$(RunLOC)/$(PRECIP)-$(RES)/$(HUC)
+executable=$(CLMPVEX)
+
+error=logs/Errors/$(jobbatchname).$(Process).err
+output=logs/Outputs/$(jobbatchname).$(Process).out
+log=logs/log.$(jobbatchname).log
+
+# Args: ENVNAME HUC DUR comp PRECIP RES MODE VALUES_FILE
+# MODE        = SIM | SIG | none
+# VALUES_FILE = filename of CLMPVInput.<mode>.<key>.txt (one value per line)
+arguments = $(ENVNAME) $(HUC) $(DUR) $(comp) $(PRECIP) $(RES) $(MODE) $(VALUES_FILE)
+
+should_transfer_files = YES
+when_to_transfer_output = ON_EXIT_OR_EVICT
+
+transfer_input_files = \
+    $(RunLOC)/$(PRECIP)-$(RES)/$(HUC)/slam_inputs_$(PRECIP).$(RES).$(HUC).$(DUR)hr.annual.$(comp).tar.gz,\
+    $(RunLOC)/$(PRECIP)-$(RES)/$(HUC)/$(VALUES_FILE),\
+    $(SHAPEFILEDIR)$(HUC)/WS.shp,\
+    $(SHAPEFILEDIR)$(HUC)/WS.shx,\
+    $(SHAPEFILEDIR)$(HUC)/WS.dbf,\
+    $(SHAPEFILEDIR)$(HUC)/WS.prj,\
+    $(SHAPEFILEDIR)$(HUC)/WS.cpg,\
+    $(REFERENCEPRECIP),\
+    $(subCODELOC)$(CLMPVCODE),\
+    $(subCODELOC)slam_functions.py,\
+    $(ENVLINK)
+
+request_cpus = 1
+request_memory = 30GB
+request_disk = 20GB
+
++MemoryScalingFactor = 1.5
++MaxMemoryRequest = 100000
+
+queue

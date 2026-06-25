@@ -1,0 +1,3 @@
+HUC,PrecipDataset,Resolution,Durations,durunits,AMKEY,WAPs,WAP_startdate,WAP_enddate,AMs,AM_firstyear,AM_lastyear,AMStart,AMEnd,LMs,LM_firstyear,LM_lastyear,SLAMs,SIM_sizes,SIG_gsls,comp
+1101,AORC,16km,6 24 72,hr,annual,true,02011979,12312025,true,1979,2025,0101,1231,true,1979,2025,true,5 10 20,0.05,mean
+0101,AORC,16km,24,hr,annual,true skip-existing,02011979,12312025,true,1979,2025,0101,1231,true,1979,2025,true,20,,mean

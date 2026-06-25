@@ -1,0 +1,34 @@
+# Conda environment for the SLAM pipeline (stages 1-5) and post-DAG SST.
+# Create with:   conda env create -f environment.yml
+# Then either run locally with `conda run -n SLAM_env ...`, or pack the env
+# for CHTC workers (conda-pack) and point ENVLINK in the dataset config at
+# the resulting tarball.
+#
+# Versions below match the environment used for the released runs; they are
+# pinned to minor version so the solver can still resolve a build. geopandas
+# and lmoments3 are installed via pip (lmoments3 is not on the conda channels).
+name: SLAM_env
+channels:
+  - conda-forge
+  - defaults
+dependencies:
+  - python=3.12
+  - numpy=1.26
+  - pandas=2.2
+  - scipy=1.15
+  - xarray=2024.11
+  - netcdf4=1.6
+  - numba=0.61
+  - rasterio=1.4
+  - fiona=1.10
+  - shapely=2.0
+  - pyproj
+  - affine
+  - pyshp            # imported as `shapefile`
+  - statsmodels=0.14
+  - cartopy=0.22
+  - matplotlib
+  - pip
+  - pip:
+      - geopandas==1.1.3
+      - lmoments3==1.0.8

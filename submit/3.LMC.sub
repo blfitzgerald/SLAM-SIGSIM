@@ -1,0 +1,37 @@
+include : $(RunFile)
+universe = vanilla
+
+WantFlocking = true
+WantGlideIn = true
+want_ospool = true
+
+jobbatchname=LMC.$(PRECKEY).$(RESKEY).$(HUC).$(DUR)$(TSUNITS).$(AMKEY).$(Cluster)
+
+OUTPUTFORMAT=$(PRECKEY).$(RESKEY).$(HUC).$(DUR)$(TSUNITS).$(AMKEY)
+
+initialdir=$(RunLOC)/$(PRECKEY)-$(RESKEY)/$(HUC)/
+executable=$(LMCEX)
+
+error=logs/Errors/$(jobbatchname).$(Cluster).$(ChunkID).err
+output=logs/Outputs/$(jobbatchname).$(Cluster).$(ChunkID).out
+log = logs/$(jobbatchname).$(Cluster).log
+
+arguments = $(ENVNAME) $(LMCCODE) $(ChunkID) $(DUR) $(LATNAME) $(LONNAME) $(PRECIPVAR) $(PRECIPPREFFIX) $(PRECIPSUFFIX) $(OUTPUTFORMAT)
+should_transfer_files = YES
+when_to_transfer_output = ON_EXIT_OR_EVICT
+
+MY.memory_initial_request = $(LMCMemory)
+MY.memory_scaling_factor = 1.5 
+My.memory_max_request = 100000
+# Be careful making changes to these lines: 
+MY.number_relevant_holds =(numholdsbyreason.joboutofresources ?: 0) + (numholdsbyreason.startdheldjob ?: 0) 
+request_memory = ifthenelse(number_relevant_holds != 0, memory_initial_request * (memory_scaling_factor * number_relevant_holds), memory_initial_request)
+periodic_release = (RequestMemory <memory_max_request) && ( ((HoldReasonCode == 21) && (HoldReasonSubCode ==102)) || ((HoldReasonCode ==34) && (HoldReasonSubCode == 0)) ) 
+
+# Usual resource requests 
+request_disk = $(LMCDisk)GB
+request_cpus = $(LMCCPUs)
+
+queue ChunkID, transfer_input_files from $(initialdir)/LMCInput.$(PRECKEY).$(RESKEY).$(HUC).$(DUR)$(TSUNITS).$(AMKEY).txt
+
+
