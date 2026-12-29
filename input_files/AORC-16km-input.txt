@@ -21,12 +21,13 @@
 #   SHAPEFILEDIR     root holding {HUC}/WS.shp watershed shapefiles
 #   ENVLINK          packed conda env tarball shipped to workers
 #   REFERENCEPRECIP  any single precip file (grid reference)
-# PrePP2WAP.sh also carries DATASET_DIR (the precip root); see the
-# "Before you run" table in README.md.
+# pre_post/PrePP2WAP.sh and pre_post/3a.LMS.py read PRECIPPATH,
+# PRECIPPREFFIX and PRECIPSUFFIX from this file, so write these three
+# in full, without $(...) macros.
 # ==============================================================
 
 # --- Dataset-specific paths and metadata ---
-PRECIPPATH = /home/bfitzgerald4/Datasets/AORC-16km-processed/
+PRECIPPATH = /home/bfitzgerald4/Datasets/AORC-16km-aws11/
 PRECIPPREFFIX = AORC.
 PRECIPSUFFIX = .precip.nc
 PRECKEY = AORC
@@ -38,7 +39,7 @@ TSPERDAY = 24
 TSUNITS = hr
 
 # --- Shared paths (flip CODELOC to switch code versions) ---
-CODELOC = /home/bfitzgerald4/SLAM/Codes/Codes_061026/
+CODELOC = /home/bfitzgerald4/SLAM/Codes/Codes_122026/
 subCODELOC = $(CODELOC)sub_python/
 FUNCMODULE = $(CODELOC)sub_python/slam_functions.py
 SHAPEFILEDIR = /home/bfitzgerald4/SLAM/shapefiles/
@@ -65,8 +66,8 @@ PP2WAPRetries = 5
 AMCEX = $(CODELOC)sub_wrappers/2.AMC.sh
 AMCCODE = 2.AMC.py
 AMCCPUs = 1
-AMCMemory = 25000
-AMCDisk = 20
+AMCMemory = 16000
+AMCDisk = 8
 AMCRetries = 5
 
 # ==============================================================
@@ -75,8 +76,8 @@ AMCRetries = 5
 LMCEX = $(CODELOC)sub_wrappers/3.LMC.sh
 LMCCODE = 3.LMC.py
 LMCCPUs = 1
-LMCMemory = 40000
-LMCDisk = 50
+LMCMemory = 24000
+LMCDisk = 12
 LMCRetries = 5
 
 # ==============================================================
@@ -85,11 +86,11 @@ LMCRetries = 5
 CLMPVEX = $(CODELOC)sub_wrappers/4.CLMPV.sh
 CLMPVCODE = 4.CLMPV.py
 CLMPVCPUs = 1
-CLMPVMemory = 30000
-CLMPVDisk = 20
+CLMPVMemory = 2048
+CLMPVDisk = 8
 CLMPVRetries = 3
 
 # ==============================================================
 # Reference precipitation file (used for domain drawing and REFERENCEPRECIP macro)
 # ==============================================================
-REFERENCEPRECIP = /home/bfitzgerald4/Datasets/AORC-16km-processed/1979/AORC.19790201.precip.nc
+REFERENCEPRECIP = /home/bfitzgerald4/Datasets/AORC-16km-aws11/1979/AORC.19790201.precip.nc

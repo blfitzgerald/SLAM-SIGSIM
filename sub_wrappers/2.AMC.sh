@@ -4,8 +4,8 @@ set -e
 
 # request_cpus=1, so cap thread pools to match: NumPy BLAS and dask otherwise
 # spawn machine-core-count threads inside the 1-CPU slot, oversubscribing it.
-# DASK_SCHEDULER=synchronous is the part that fixed the 2026-06-12 open_mfdataset
-# deadlock; this stage uses dask .compute()/open_mfdataset (no numba prange).
+# DASK_SCHEDULER=synchronous prevents deadlocks in open_mfdataset; this stage uses
+# dask .compute()/open_mfdataset (no numba prange).
 export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 NUMEXPR_NUM_THREADS=1 DASK_SCHEDULER=synchronous
 
 # replace env-name on the right hand side of this line with the name of your conda environment

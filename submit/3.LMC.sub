@@ -26,7 +26,7 @@ My.memory_max_request = 100000
 # Be careful making changes to these lines: 
 MY.number_relevant_holds =(numholdsbyreason.joboutofresources ?: 0) + (numholdsbyreason.startdheldjob ?: 0) 
 request_memory = ifthenelse(number_relevant_holds != 0, memory_initial_request * (memory_scaling_factor * number_relevant_holds), memory_initial_request)
-periodic_release = (RequestMemory <memory_max_request) && ( ((HoldReasonCode == 21) && (HoldReasonSubCode ==102)) || ((HoldReasonCode ==34) && (HoldReasonSubCode == 0)) ) 
+periodic_release = (RequestMemory <memory_max_request) && ( ((HoldReasonCode == 21) && (HoldReasonSubCode ==102)) || (HoldReasonCode == 34) ) 
 
 # Usual resource requests 
 request_disk = $(LMCDisk)GB

@@ -48,6 +48,25 @@ num_groups=len(sorted_groups)
 
 all_dates=AM.file_days.values
 
+# Write the precipitation paths in full. HTCondor 26 stops expanding a value after 10,000 macros. With
+# three macros per file, the line of a job with more than about 3,300 files passes that limit, and the job
+# then receives the file list of the first job in the cluster without an error. The values come from the
+# dataset config next to this code: input_files/<PRECIP>-<RES>-input.txt (the file the DAG's RunFile names).
+import os
+_parts = RAINKEY.split('.')
+_runfile = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'input_files',
+                        f'{_parts[0]}-{_parts[1]}-input.txt')
+_cfg = {}
+for _l in open(_runfile):
+    _l = _l.split('#', 1)[0]
+    if '=' in _l:
+        _k, _v = _l.split('=', 1)
+        _cfg[_k.strip()] = _v.strip()
+_expand = {k: _cfg.get(k) for k in ('PRECIPPATH', 'PRECIPPREFFIX', 'PRECIPSUFFIX')}
+if any(v is None or '$(' in v for v in _expand.values()):
+    sys.exit(f'ERROR: {_runfile} must define PRECIPPATH, PRECIPPREFFIX, PRECIPSUFFIX without macros: {_expand}')
+print(f'3a.LMS: expanding precip paths from {os.path.normpath(_runfile)}: {_expand}')
+
 with open(path+"LMCInput."+RAINKEY+"."+AMKEY+'.txt', 'w') as infile: 
 
     for aa in range(num_groups):
@@ -84,5 +103,9 @@ with open(path+"LMCInput."+RAINKEY+"."+AMKEY+'.txt', 'w') as infile:
                 ds=ds.replace('/YEAR/$(PRECIPPREFFIX)'+year,'/'+year+'/$(PRECIPPREFFIX)'+year)
             ds=ds.replace('[','')
             ds=ds.replace(']','$(PRECIPSUFFIX), $(subCODELOC)/$(LMCCODE), $(FUNCMODULE), $(SHAPEFILEDIR)$(HUC)/WS.shp, $(SHAPEFILEDIR)$(HUC)/WS.shx, $(SHAPEFILEDIR)$(HUC)/WS.dbf, $(SHAPEFILEDIR)$(HUC)/WS.prj, $(SHAPEFILEDIR)$(HUC)/WS.cpg, $(initialdir)/AMs/$(DUR)/$(AMFILE), $(ENVLINK) \n')
+            for _k, _v in _expand.items():
+                ds = ds.replace(f'$({_k})', _v)
+            if ds.count('$(') > 1000:
+                sys.exit(f'ERROR: chunk {aa} line still has {ds.count("$(")} macros (HTCondor limit 10,000)')
             infile.write(f'{aa}\t{ds}')
       

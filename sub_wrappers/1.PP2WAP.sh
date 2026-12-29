@@ -4,9 +4,8 @@ set -e
 
 # request_cpus=1, so cap thread pools to match: NumPy BLAS, dask, and numba's
 # prange pool all otherwise spawn machine-core-count threads inside the 1-CPU
-# slot, oversubscribing it. See the 2026-06-12 deadlock + 2026-06-15 CLMPV
-# 72hr-cap fixes (CLAUDE.md). NUMBA_NUM_THREADS added here because this stage
-# uses numba prange, which the BLAS/dask vars do not control.
+# slot, oversubscribing it. NUMBA_NUM_THREADS is set because this stage uses
+# numba prange, which the BLAS/dask variables do not control.
 export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 NUMEXPR_NUM_THREADS=1 NUMBA_NUM_THREADS=1 DASK_SCHEDULER=synchronous
 
 # replace env-name on the right hand side of this line with the name of your conda environment

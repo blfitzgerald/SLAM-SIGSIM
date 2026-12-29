@@ -27,6 +27,12 @@ if 'longitude' not in RAINFILE.dims:
     RAINFILE=RAINFILE.rename({lonName:'longitude'})
 if 'latitude' not in RAINFILE.dims:
     RAINFILE=RAINFILE.rename({latName:'latitude'})
+# Read the data domain, and build the basin mask from it, before negative values
+# become NaN. A negative sentinel marks a cell outside the domain; NaN inside the
+# domain is missing data.
+from slam_functions import shapefile_to_mask, domain_valid
+in_domain = domain_valid(RAINFILE[precvar].values)  # (lat, lon) bool
+watershed_mask, ws_lat, ws_lon = shapefile_to_mask(RAINFILE, 'WS.shp', precvar, crop=True)
 # Normalize the missing-value convention. Source datasets may encode missing
 # cells either as NaN or as a negative sentinel (e.g. -999); coerce negative
 # values to NaN so a single convention applies throughout.
@@ -36,10 +42,8 @@ latitudes = RAINFILE["latitude"].values
 longitudes = RAINFILE["longitude"].values
 time_coords = RAINFILE["time"].values
 nDays=int(np.size(RAINFILE.time.values)/tpd)
-# Build watershed mask in-memory from shapefile using the same validity-aware
-# function LMC and CLMPV use, so all stages share one canonical mask.
-from slam_functions import shapefile_to_mask
-watershed_mask, ws_lat, ws_lon = shapefile_to_mask(RAINFILE, 'WS.shp', precvar, crop=True)
+# The watershed mask (built above) comes from the same function LMC and CLMPV use,
+# so all stages share one canonical mask.
 
 # Persist the wsarray to the worker output dir so PostPP2WAP can move it to
 # Results/WSArrays/, matching LMC's WS.<HUC>.<PRECIP>.<RES>.LMC.chunk*.nc layout.
@@ -57,7 +61,10 @@ xr.DataArray(
 ).to_netcdf(_ws_name)
 print(f"Wrote PP2WAP wsarray -> {_ws_name}")
 # Define list of (lat_idx, lon_idx) where you want to place the mask
-data=data_var.isel(time=0).values
+# Anchors are the cells of the data domain (domain_valid, above), so a missing
+# hour does not remove an anchor from the whole job. Hours with a missing cell
+# under the mask become NaN in fast_masked_average.
+data = np.where(in_domain, 0.0, np.nan)
 rows, cols = np.where(~np.isnan(data))
 points = list(zip(rows, cols))
 # Get the mask size

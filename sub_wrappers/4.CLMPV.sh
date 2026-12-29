@@ -4,8 +4,7 @@ set -e
 
 # Cap BLAS/dask threads: request_cpus=1, but NumPy's BLAS and dask's pool
 # otherwise spawn dozens of threads inside the 1-CPU slot, oversubscribing it
-# and stretching the 10k-trial bootstrap past the 72hr execute cap. Same fix
-# applied to the pre_post Pre*/Post* scripts on 2026-06-12.
+# and stretching the 10k-trial bootstrap past a 72-hour job limit.
 export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 NUMEXPR_NUM_THREADS=1 DASK_SCHEDULER=synchronous
 
 ENVNAME=$1

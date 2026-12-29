@@ -36,13 +36,59 @@ import pandas as pd
 # 1. Watershed Mask Creation
 # ============================================================
 
+def domain_valid(precip):
+    """
+    Cells inside the data domain, from raw precipitation (time, lat, lon).
+
+    A negative value (a sentinel such as -999 or -9999) marks a cell outside the
+    domain. When the data carry no negative value, a cell is outside if it has no
+    finite value in any timestep. NaN inside the domain is missing data and keeps
+    the cell. Pass raw values: before negatives are set to NaN.
+
+    Returns
+    -------
+    np.ndarray of bool (lat, lon): True inside the domain.
+    """
+    precip = np.asarray(precip)
+    neg = precip < 0          # NaN compares False
+    if neg.any():
+        return ~neg.any(axis=0)
+    return np.isfinite(precip).any(axis=0)
+
+
+# Cells of the 16-km AORC v1.1 grid used for SLAM-CONUS that lie inside the data domain and have no value in any hour
+# of 2025 and no gap in any other year: 20 over the Bahamas, 4 at the head of the Gulf of California. In a basin mask,
+# such a cell would leave the basin average missing for every hour of 2025, and the basin would lose its home anchor.
+# They are left out of basin masks only. In SLAM-CONUS this concerns HUC4 basins 1503 and 1508. For another dataset or
+# grid, replace the list with your own cells or with an empty list.
+DEAD_CELLS_AWS11 = [
+    (25.1831, -76.3521), (25.1831, -76.2188), (25.3165, -76.7521), (25.3165, -76.6188), (25.3165, -76.4855),
+    (25.3165, -76.3521), (25.4498, -77.6854), (25.4498, -76.8855), (25.4498, -76.7521), (25.4498, -76.6188),
+    (25.8498, -77.2854), (25.9831, -77.2854), (26.1164, -77.2854), (26.2497, -77.1521), (26.3831, -77.1521),
+    (26.3831, -77.0188), (26.5164, -77.0188), (26.6497, -78.0854), (26.6497, -77.9521), (26.6497, -77.8188),
+    (31.4495, -114.2173), (31.4495, -114.0840), (31.5829, -114.3506), (31.5829, -114.2173),
+]
+
+
+def drop_dead_cells(valid, lat, lon, tol=0.01):
+    """Set the DEAD_CELLS_AWS11 cells to False in a (lat, lon) bool array; returns (array, number dropped)."""
+    n = 0
+    for la, lo in DEAD_CELLS_AWS11:
+        i = np.where(np.abs(lat - la) < tol)[0]
+        j = np.where(np.abs(lon - lo) < tol)[0]
+        if i.size and j.size and valid[i[0], j[0]]:
+            valid[i[0], j[0]] = False
+            n += 1
+    return valid, n
+
+
 def shapefile_to_mask(ds, shapefile_path, var_name, crop=True):
     """
     Rasterize a shapefile onto the grid of an xarray Dataset.
 
     Produces a binary mask (1.0 inside watershed, NaN outside) that also
-    excludes grid cells where the precipitation data is invalid (negative
-    or non-finite at any timestep).
+    excludes grid cells outside the data domain (see domain_valid) and the
+    cells listed in DEAD_CELLS_AWS11.
 
     Parameters
     ----------
@@ -94,9 +140,14 @@ def shapefile_to_mask(ds, shapefile_path, var_name, crop=True):
     )
     shape_mask = np.where(shape_mask == 1, 1.0, np.nan)
 
-    # Exclude cells with invalid precip at any timestep
-    precip = da.values  # (time, lat, lon)
-    valid_mask = np.all((precip >= 0) & np.isfinite(precip), axis=0)
+    # Exclude cells outside the data domain (see domain_valid). A cell with missing
+    # hours stays in the mask; missing hours are handled per hour downstream (PP2WAP
+    # gives NaN for an hour when any basin cell is NaN at that placement).
+    valid_mask = domain_valid(da.values)  # (time, lat, lon) -> (lat, lon)
+    # Leave the cells without 2025 data out of the basin (DEAD_CELLS_AWS11, above).
+    _in_basin = (shape_mask == 1.0) & valid_mask
+    valid_mask, _ = drop_dead_cells(valid_mask, lat, lon)
+    _dead = _in_basin & ~valid_mask          # counted after the crop, below
     valid_mask = np.where(valid_mask, 1.0, np.nan)
 
     final_mask = shape_mask * valid_mask
@@ -123,6 +174,9 @@ def shapefile_to_mask(ds, shapefile_path, var_name, crop=True):
         final_mask = final_mask[li:lf, oi:of]
         lat = lat[li:lf]
         lon = lon[oi:of]
+        _dead = _dead[li:lf, oi:of]
+    if _dead.any():
+        print(f"shapefile_to_mask: left out {int(_dead.sum())} basin cell(s) with no 2025 data (DEAD_CELLS_AWS11)")
 
     return final_mask, lat, lon
 

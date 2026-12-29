@@ -1,4 +1,4 @@
-# Conda environment for the SLAM pipeline (stages 1-5) and post-DAG SST.
+# Conda environment for the SLAM pipeline (stages 1-4).
 # Create with:   conda env create -f environment.yml
 # Then either run locally with `conda run -n SLAM_env ...`, or pack the env
 # for CHTC workers (conda-pack) and point ENVLINK in the dataset config at
@@ -17,6 +17,7 @@ dependencies:
   - pandas=2.2
   - scipy=1.15
   - xarray=2024.11
+  - dask=2025.2      # needed by xarray.open_mfdataset
   - netcdf4=1.6
   - numba=0.61
   - rasterio=1.4

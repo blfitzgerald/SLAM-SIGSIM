@@ -24,9 +24,16 @@ END_DATE=$5
 OVERWRITE=${6:-0}
 
 CODE_DIR="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
-# SITE CONFIG: root of the gridded precipitation dataset (matches PRECIPPATH
-# in input_files/<dataset>-input.txt). DS_KEY is "<PRECIP>-<RES>" (e.g. AORC-16km).
-DATASET_DIR="/home/bfitzgerald4/Datasets/${DS_KEY}-processed/"
+# The dataset folder is PRECIPPATH from the dataset config next to this code
+# (input_files/<DS_KEY>-input.txt, the file the DAG's RunFile names), so PP2WAP and
+# LMC read the same files. DS_KEY is "<PRECIP>-<RES>" (e.g. AORC-16km).
+RUN_FILE="${CODE_DIR}/../input_files/${DS_KEY}-input.txt"
+DATASET_DIR=$(sed -n 's/^[[:space:]]*PRECIPPATH[[:space:]]*=[[:space:]]*//p' "$RUN_FILE" | sed 's/[[:space:]]*$//' | head -1)
+if [ -z "$DATASET_DIR" ] || [ ! -d "$DATASET_DIR" ]; then
+    echo "ERROR: PRECIPPATH '$DATASET_DIR' from $RUN_FILE is not a directory"
+    exit 1
+fi
+echo "PrePP2WAP: precipitation from $DATASET_DIR ($RUN_FILE)"
 HUC_DIR="${BASE_DIR}${DS_KEY}/${HUC}"
 INPUT_FILE="${HUC_DIR}/PP2WAP_Input.txt"
 RETRY_FLAG="${HUC_DIR}/.pp2wap_retry"

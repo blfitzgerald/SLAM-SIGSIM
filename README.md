@@ -7,6 +7,10 @@ region around the basin within which storms can be treated as transposable to
 it, and writes that region as a shapefile. The transposition-domain shapefiles
 are the released product.
 
+This version produced the transposition domains of the SLAM-CONUS dataset (215
+HUC4 basins of the contiguous United States; 6, 24 and 72 hours; AORC v1.1 at
+16 km). `CHANGELOG.md` lists what changed since the June 2026 version.
+
 The pipeline runs on an HTCondor pool via DAGMan. A single entry point
 (`dagman/setupDAG.py`) reads a `setup.csv`, builds the per-basin directory
 tree, and writes a DAG with one job per stage x basin x duration. PRE/POST
@@ -35,6 +39,7 @@ sub_wrappers/             job wrappers that unpack the conda env and run the wor
 sub_python/               worker code; slam_functions.py is shared by stages 1/3/4
 pre_post/                 PRE/POST scripts + setup/combine helpers
 environment.yml           conda environment specification
+CHANGELOG.md              corrections and other changes, by version
 ```
 
 ## Requirements
@@ -42,21 +47,29 @@ environment.yml           conda environment specification
 - An HTCondor / DAGMan submit node.
 - The conda environment in `environment.yml`, packed for the workers
   (e.g. with `conda-pack`) and referenced by `ENVLINK` in the dataset config.
-- Input data: the gridded hourly precipitation dataset (one NetCDF per day)
-  and watershed shapefiles at `{SHAPEFILEDIR}/{HUC}/WS.shp` (+ sidecars).
+- Input data: the gridded hourly precipitation dataset (one NetCDF per day,
+  `{PRECIPPATH}/YYYY/{prefix}YYYYMMDD{suffix}`) and watershed shapefiles at
+  `{SHAPEFILEDIR}/{HUC}/WS.shp` (+ sidecars). Each daily file holds the 24
+  hourly stamps from 01:00 of its date to 00:00 of the next day, as in AORC. If
+  your files run from 00:00 to 23:00, change `get_file_date_str` in
+  `sub_python/2.AMC.py`.
 
 ## Before you run: site paths to edit
 
-All site paths live in the dataset config (`input_files/<dataset>-input.txt`)
-plus one PRE script. Each script line is marked with a `SITE CONFIG` comment.
+All site paths live in the dataset config,
+`input_files/<PrecipDataset>-<Resolution>-input.txt`:
 
-| File | What to set |
+| Setting | Meaning |
 |------|-------------|
-| `input_files/<dataset>-input.txt` | `PRECIPPATH`, `CODELOC`, `SHAPEFILEDIR`, `ENVLINK`, `REFERENCEPRECIP` |
-| `pre_post/PrePP2WAP.sh` | `DATASET_DIR` - precip dataset root (matches `PRECIPPATH`) |
+| `PRECIPPATH` | root of the gridded precipitation dataset |
+| `CODELOC` | absolute path to this code folder |
+| `SHAPEFILEDIR` | root holding `{HUC}/WS.shp` watershed shapefiles |
+| `ENVLINK` | packed conda environment shipped to the workers |
+| `REFERENCEPRECIP` | any single precipitation file (grid reference) |
 
 `setupDAG.py` and the PRE/POST scripts self-locate, so `CODELOC` is the only
-code path you set.
+code path you set. Write `PRECIPPATH`, `PRECIPPREFFIX` and `PRECIPSUFFIX` in
+full, without `$(...)` macros, because two PRE scripts read them directly.
 
 ## Running
 
@@ -95,12 +108,29 @@ See `setup.example.csv`. Columns: `HUC`, `PrecipDataset`, `Resolution`,
   its anchor cell; all stages use this convention.
 - **Annual-max windows are inclusive.** `WAM_start`/`WAM_end` are the first
   and last hourly timesteps; a D-hour window spans exactly D timesteps.
-- **Missing data.** Negative sentinels are coerced to NaN on read; an anchor
-  is valid only if every basin cell under its mask is valid (no partial
-  averages).
+- **Missing data.** A negative value marks a cell outside the data domain; NaN
+  inside the domain is a missing value. The basin average is computed for an
+  hour only when every basin cell under the mask has a value (no partial
+  averages). AMC leaves out the D-hour windows that contain a missing hour, and
+  an anchor is used in the later stages only if it has an annual maximum in
+  every year.
+- **Window check.** Before computing L-moments, LMC checks that the files it
+  received hold all D hours of every annual-maximum window, and stops if they
+  do not.
 - **Shrink-on-retry queues.** Each stage's job list is a small text file the
   PRE script writes; on failure the POST script rewrites it with only the
   missing items and exits nonzero so DAGMan retries just those.
+
+## Using another precipitation dataset
+
+Add a dataset config for it (copy `input_files/AORC-16km-input.txt`) and name it
+in the `PrecipDataset` and `Resolution` columns of `setup.csv`.
+
+`sub_python/slam_functions.py` holds a list of grid cells that are left out of
+basin masks, `DEAD_CELLS_AWS11`. These are 24 cells of the 16-km AORC v1.1 grid
+that have no data in 2025 (20 over the Bahamas, 4 at the head of the Gulf of
+California). For another dataset, replace the list with cells of your grid that
+have no data for a year or longer, or set it to an empty list.
 
 ## Adapting to your HTCondor pool
 
@@ -122,6 +152,19 @@ different pool you will likely need to edit:
 
 The per-stage resource requests (memory/disk/cpu) live in
 `input_files/<dataset>-input.txt` and can be tuned there.
+
+## Citation
+
+FitzGerald, B., Wright, D., Yan, L., Dietrich, A. H., and Sebastian, A. (2026).
+An L-moments-based hypothesis test to identify homogeneous storm transposition
+regions. *Journal of Hydrology*, 675, 135617.
+https://doi.org/10.1016/j.jhydrol.2026.135617
+
+## Acknowledgements
+
+Anthropic's Claude (Claude Code) assisted with the corrections, tests and
+documentation of this version. The authors take full responsibility for the
+code.
 
 ## License
 

@@ -108,18 +108,34 @@ for tt in range(ntrials):
 
     flattened_list = composite.flatten()
     filtered_list = flattened_list[~np.isnan(flattened_list)]
-    filtered_list = filtered_list[filtered_list != 0]
+    # Zero cells are kept: the anchor L-moments from LMC use every watershed
+    # cell of the composite, zeros included, so the bootstrap of the watershed
+    # does too.
     filtered_list = np.array(filtered_list)
-    lmoms[0:4, tt] = lm3.lmom_ratios(filtered_list, 4)
-    lmoms[4, tt] = lmoms[1, tt] / lmoms[0, tt]
+    # A trial with fewer than four cells, or with l2 = 0, has undefined
+    # L-moment ratios. It is recorded as NaN and set aside below.
+    try:
+        if filtered_list.size < 4:
+            raise ValueError("fewer than four cells")
+        lmoms[0:4, tt] = lm3.lmom_ratios(filtered_list, 4)
+        lmoms[4, tt] = lmoms[1, tt] / lmoms[0, tt]
+    except (ValueError, ZeroDivisionError, FloatingPointError):
+        lmoms[:, tt] = np.nan
 
-L1Test = lmoms[0, :]
-LSkewTest = lmoms[2, :]
-LKurtTest = lmoms[3, :]
-LCVTest = lmoms[4, :]
+_defined = np.all(np.isfinite(lmoms), axis=0)
+n_excluded = int(ntrials - _defined.sum())
+if n_excluded == ntrials:
+    sys.exit("ERROR: every bootstrap trial has undefined L-moments")
+if n_excluded > 0:
+    print(f"  WARNING: {n_excluded} of {ntrials} bootstrap trials have undefined L-moments; set aside")
+
+L1Test = lmoms[0, _defined]
+LSkewTest = lmoms[2, _defined]
+LKurtTest = lmoms[3, _defined]
+LCVTest = lmoms[4, _defined]
 
 np.save(f'LmomsTest.{OUTPUTKEY}.npy', lmoms)
-print(f"  Bootstrap done ({ntrials} trials)")
+print(f"  Bootstrap done ({ntrials} trials, {n_excluded} set aside)")
 
 # --- Flatten L-moment grids and compute p-values ---
 latitude = np.array(LM.latitude)
@@ -303,17 +319,13 @@ if domain_mode == 'SIG':
     fdr_TDLon = TDLon_valid.copy()
     fdr_TDLat = TDLat_valid.copy()
 
+    # Each level is tested on every tested anchor, so the result does not
+    # depend on the order of the levels in the values file.
     for i, gp in enumerate(gsls):
-        if i == 0:
-            fdr_L1p, L1Lon, L1Lat = run_fdr(fdr_L1p, fdr_TDLon, fdr_TDLat, gp)
-            fdr_L3p, L3Lon, L3Lat = run_fdr(fdr_L3p, fdr_TDLon, fdr_TDLat, gp)
-            fdr_L4p, L4Lon, L4Lat = run_fdr(fdr_L4p, fdr_TDLon, fdr_TDLat, gp)
-            fdr_LCVp, LCVLon, LCVLat = run_fdr(fdr_LCVp, fdr_TDLon, fdr_TDLat, gp)
-        else:
-            fdr_L1p, L1Lon, L1Lat = run_fdr(fdr_L1p, L1Lon, L1Lat, gp)
-            fdr_L3p, L3Lon, L3Lat = run_fdr(fdr_L3p, L3Lon, L3Lat, gp)
-            fdr_L4p, L4Lon, L4Lat = run_fdr(fdr_L4p, L4Lon, L4Lat, gp)
-            fdr_LCVp, LCVLon, LCVLat = run_fdr(fdr_LCVp, LCVLon, LCVLat, gp)
+        _, L1Lon, L1Lat = run_fdr(fdr_L1p, fdr_TDLon, fdr_TDLat, gp)
+        _, L3Lon, L3Lat = run_fdr(fdr_L3p, fdr_TDLon, fdr_TDLat, gp)
+        _, L4Lon, L4Lat = run_fdr(fdr_L4p, fdr_TDLon, fdr_TDLat, gp)
+        _, LCVLon, LCVLat = run_fdr(fdr_LCVp, fdr_TDLon, fdr_TDLat, gp)
 
         L1_all[i, :, :] = map_passes(L1Lon, L1Lat)
         L3_all[i, :, :] = map_passes(L3Lon, L3Lat)
@@ -364,7 +376,10 @@ if domain_mode == 'SIG':
         for aa in range(np.size(regionLat)):
             for bb in range(np.size(regionLon)):
                 if passArray2[gg, aa, bb] == -1:
-                    passCount[aa:aa + WSShape_slam[0], bb:bb + WSShape_slam[1]] += WSArray_slam
+                    # Clip the stamp at the southern/eastern grid edge.
+                    hh = min(WSShape_slam[0], passCount.shape[0] - aa)
+                    ww = min(WSShape_slam[1], passCount.shape[1] - bb)
+                    passCount[aa:aa + hh, bb:bb + ww] += WSArray_slam[:hh, :ww]
         passCounts[gg, :, :] = passCount
 
         da_pc = xr.DataArray(
@@ -372,8 +387,9 @@ if domain_mode == 'SIG':
             coords=dict(latitude=np.flip(regionLat), longitude=regionLon),
             dims=("latitude", "longitude")
         )
-        data = da_pc.fillna(0).values.astype(np.uint8)
-        binary_mask = (data > 0).astype(np.uint8)
+        # Threshold the counts before casting to uint8. A cell can be covered by
+        # 256 or more passing placements, and a uint8 count would wrap around.
+        binary_mask = (da_pc.fillna(0).values > 0).astype(np.uint8)
 
         res_x = (da_pc.longitude[1] - da_pc.longitude[0]).item()
         res_y = (da_pc.latitude[1] - da_pc.latitude[0]).item()

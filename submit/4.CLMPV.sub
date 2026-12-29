@@ -34,8 +34,8 @@ transfer_input_files = \
     $(ENVLINK)
 
 request_cpus = 1
-request_memory = 30GB
-request_disk = 20GB
+request_memory = 2GB
+request_disk = 8GB
 
 +MemoryScalingFactor = 1.5
 +MaxMemoryRequest = 100000

@@ -111,14 +111,68 @@ full_lon=AMFilesFull.longitude.values
 WSLatCorner=np.where(max_lat==full_lat)
 WSLonCorner=np.where(min_lon==full_lon)
 
-AMFilesSlice=AMFilesFull.isel(longitude=slice(int(process_lons[0]), int(process_lons[0])+np.shape(WSArray)[1]+np.size(process_lons)))
+# The slice must reach the last anchor column of the block plus the mask
+# width. The anchor columns of a block are not always contiguous.
+AMFilesSlice=AMFilesFull.isel(longitude=slice(int(process_lons[0]), int(process_lons[-1])+1+np.shape(WSArray)[1]))
 AMFilesSlice_array=AMFilesSlice[precvar].values
 FullFileTimes = AMFilesSlice.time.values  # Extract NumPy array of time
 
 lat_idx = int(WSLatCorner[0])
 lon_idx = int(WSLonCorner[0])
 lat_start, lat_end = int(lat_idx-WSShape[0]+1), int(lat_idx+1)
-lon_start, lon_end = int(lon_idx), int(lon_idx+WSShape[1]) 
+lon_start, lon_end = int(lon_idx), int(lon_idx+WSShape[1])
+
+# Every window this job uses must have exactly dur hourly stamps in the files it received, with its
+# first and last stamp present. The numba kernel below finds a window with np.where(...)[0][0], which has
+# no bounds check, so a missing stamp would give wrong L-moments without an error. The job stops here
+# and reports what it received.
+_ft = np.asarray(FullFileTimes).astype("datetime64[ns]").astype(np.int64)
+def _window_check(S, E, lat_i, lon_i, label):
+    S = np.asarray(S).astype("datetime64[ns]")
+    E = np.asarray(E).astype("datetime64[ns]")
+    ok = ~(np.isnat(S) | np.isnat(E))
+    s = S.astype(np.int64)
+    e = E.astype(np.int64)
+    n = np.searchsorted(_ft, e, side="right") - np.searchsorted(_ft, s, side="left")
+    bad = ok & ((n != int(dur)) | ~np.isin(s, _ft) | ~np.isin(e, _ft))
+    if not bad.any():
+        return 0
+    yy_b, aa_b = np.where(bad) if bad.ndim == 2 else (np.where(bad)[0], np.zeros(int(bad.sum()), int))
+    print(f"GUARD FAILED ({label}): {int(bad.sum())} window(s) without exactly {dur} hours in the received files",
+          file=sys.stderr)
+    for y_i, a_i in list(zip(yy_b, aa_b))[:20]:
+        s0 = S[y_i, a_i] if S.ndim == 2 else S[y_i]
+        e0 = E[y_i, a_i] if E.ndim == 2 else E[y_i]
+        n0 = n[y_i, a_i] if n.ndim == 2 else n[y_i]
+        la = lat_i[a_i] if np.ndim(lat_i) else lat_i
+        lo = lon_i[a_i] if np.ndim(lon_i) else lon_i
+        got = _ft[(_ft >= s0.astype(np.int64)) & (_ft <= e0.astype(np.int64))].astype("datetime64[ns]")
+        print(f"  year {int(yearlist[y_i])} lat_idx {la} lon_idx {lo}: window {s0} .. {e0}, stamps found {n0}; "
+              f"first/last found {got[:1]} {got[-1:]}", file=sys.stderr)
+    # nearby files for the first bad window
+    s0 = (S[yy_b[0], aa_b[0]] if S.ndim == 2 else S[yy_b[0]])
+    for k in range(-2, 5):
+        d = (s0.astype("datetime64[D]") + np.timedelta64(k, "D")).astype(str).replace("-", "")
+        fs = glob.glob(f"{precpreffix}{d}{precsuffix}")
+        if not fs:
+            print(f"  file for {d}: not in the job directory", file=sys.stderr)
+            continue
+        import os as _os
+        with xr.open_dataset(fs[0]) as _d:
+            _t = _d.time.values
+            print(f"  file {fs[0]}: {_os.path.getsize(fs[0])} bytes, {_t.size} stamps {_t[:1]} .. {_t[-1:]}, "
+                  f"time encoding {_d.time.encoding.get('units')}", file=sys.stderr)
+    return int(bad.sum())
+
+_nbad = _window_check(start_array[:, indices[0], indices[1]], end_array[:, indices[0], indices[1]],
+                      indices[0], indices[1] + int(process_lons[0]), "anchors of this chunk")
+if np.isin(WSLonCorner, process_lons):
+    _nbad += _window_check(full_start_array[:, lat_idx, lon_idx],
+                           np.asarray(full_end_array.values)[:, lat_idx, lon_idx],
+                           lat_idx, lon_idx, "basin home anchor")
+if _nbad:
+    sys.exit(f"ERROR: {_nbad} window(s) failed the stamp check; see above")
+print(f"Window check passed: {np.size(indices[0])} anchors x {nYears} years, {np.size(_ft)} stamps received")
 
 if np.isin(WSLonCorner, process_lons):
     WSAMs=np.full((nYears,int(dur), WSShape[0], WSShape[1]), np.nan)
@@ -134,6 +188,12 @@ if np.isin(WSLonCorner, process_lons):
         sub_data_WS=sub_data*WSArray
         wslats=sub_data.latitude
         wslons=sub_data.longitude
+        if sub_data.time.size != int(dur):   # report what .sel returned
+            print(f"WSAM SELECT SHORT: year {int(yearlist[yy])} window {AMStartHour} .. "
+                  f"{np.asarray(AMEndHour)} selected {sub_data.time.size}: {sub_data.time.values}", file=sys.stderr)
+            print(f"  AMFilesFull time dtype {AMFilesFull.time.dtype}, encoding {AMFilesFull.time.encoding}, "
+                  f"python {sys.version.split()[0]}, numpy {np.__version__}, xarray {xr.__version__}", file=sys.stderr)
+            sys.exit(f"ERROR: WSAM selection of year {int(yearlist[yy])} is not {dur} hours")
         wstimes[yy,:]=sub_data.time.values
         
         WSAMs[yy,:,:,:]=sub_data_WS[precvar].values
